@@ -10,7 +10,7 @@ import udp_tracker  # remove later
 
 class Peer():
     def __init__(self, ip, port, pId, pSock):
-        self.connected      = pSock
+        self.connected      = False
         self.ip             = ip
         self.port           = port
         self.peer_id        = pId
