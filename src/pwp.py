@@ -1,23 +1,28 @@
-# Implement bittorrent peer wire protocol
+# Implement functionality to communicate with and handle peers
+
 import struct
 import random
+import socket
+import select
 
 import udp_tracker  # remove later
 
 
 class Peer():
-    def __init__(self, ip, port, pid):
-        self.ip = ip
-        self.port = port
-        self.peer_id = pid
-        self.am_choking = True
-        self.am_interested = False
-        self.is_choking = True
-        self.is_interested = False
-
+    def __init__(self, ip, port, pId, pSock):
+        self.connected      = pSock
+        self.ip             = ip
+        self.port           = port
+        self.peer_id        = pId
+        self.am_choking     = True
+        self.am_interested  = False
+        self.is_choking     = True
+        self.is_interested  = False
+        self.bitfield       = []
+        self.peerSock       = pSock
+    
         
 class PeerMessage():
-    msgs = [("keep-alive"), ("choke"), ("unchoke"), ("interested"), ("not-interested"), ("have", 15), ("bitfield", b"123432"), ("request", 1,2,3), ("piece", 4,5,b"ababdhasbdsb"), ("cancel", 1,2,3), ("port", 1337)]
     msgNamemsgIdMap = {"keep-alive"     :-1,
                        "choke"          :0,
                        "unchoke"        :1,
@@ -49,6 +54,7 @@ class PeerMessage():
                 self.varLenMessage(msgName, *payload)
             else:
                 self.fixedLenMessage(msgName, *payload)
+            return self.packet
         except KeyError:
             print(f"\033[41m[*]\033[0mUnknown message type: {msgName}")
 
@@ -92,37 +98,82 @@ class PeerMessage():
             print(f"\033[41m[*]\033[0m:::: {e}")
         
 class PeerManager():
-    def __init__(self, own_id):
+    def __init__(self, own_id: bytes, infoHash: bytes):
         self.peers = []
         self.myID = own_id
+        self.infoHash = infoHash
 
-    def addPeer(self, ip, port, pid):
-        self.peers.append(Peer(ip,port,pid))
+    def addPeer(self, ip, port, pId, pSock):
+        self.peers.append(Peer(ip,port,pId, pSock))
 
-    def findPeer(self, pid):
-        for i in range(len(self.peers)):
-            if self.peers[i].peer_id == pid:
-                break
-        return i
+    def getPeer(self, pId) -> Peer:
+        for i in self.peers:
+            if i.peer_id == pId:
+                return i
 
-    def handshake(self, iHash):
-        PSTR = b"BitTorrent Protocol"
+    def getPeerI(self, i) -> Peer:
+        return self.peers[i]
+
+    def handshake(self, ip, port):
+        VERIFYLEN = 48             # = 1 + 19 + 8 + 20 --> First 48 bytes of the handshake should be identical
+        PSTR = b"Bittorrent Protocol"
         PSTRLEN = 19
-        p1 = struct.pack(">b19s" + 8*"x" + "20s20s", PSTRLEN, PSTR, iHash, self.myID)
-        print(p1)
+        peerSocket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)   # Unique socket for communicating with this peer
+        packet = struct.pack(">b19s" + 8*"x" + "20s20s", PSTRLEN, PSTR, self.infoHash, self.myID)
+        peerSocket.connect((ip, port))
+        peerSocket.send(packet)
+        handShakeResp = peerSocket.recv(4096)
+        if handShakeResp[:VERIFYLEN] == packet[:VERIFYLEN]:
+            return peerSocket, handShakeResp[VERIFYLEN::]
+        else:
+            peerSocket.close()
+            print(f"[*] Peer {handShakeResp[VERIFYLEN::].decode()} at {ip}:{port} sent incorrect handshake. Connection closed.")
+            return None
+
+
+    def connect(self, ip, port):
+        handshakeResult = self.handshake(ip, port)
+        if handshakeResult:
+            pSock = handshakeResult[0]
+            pId = handshakeResult[1].decode()
+            self.addPeer(ip, port, pId, pSock)
+            print(f"[*] Connected to peer {pId} at {ip}:{port}")
+
+    def chokePeer(self, pId):
+        ind = self.getPeer(pId)
+        chokeMessage = PeerMessage("choke")
+        self.peers[ind].am_choking = True
+
+
+
+    # Rewrite?
+    # def listenForIncoming(self):
+    #     while True:
+    #         readable, _, __ = select.select([self.recvSock], [], [], 1)
+    #         if readable is self.recvSock:
+    #             handler, addr = self.recvSock.accept()
+    #             handler.setblocking(0)
+    #             message = handler.recv(4096)
+    #             yield message
+
 
 
 
 if __name__ == "__main__":
-    # with open("info_hash.bin", "rb") as f:
-    #     ih = f.read()
-    # pm =  PeerManager(b"111")
-    # pm.handshake(ih)
-    ut = udp_tracker.udpScraper((), b"", {}, 0)
-    args = [["keep-alive"], ["choke"], ["unchoke"], ["interested"], ["not-interested"], ["have", 15], ["bitfield", b"123432"], ["request", 1,2,3], ["piece", 4,5,b"ababdhasbdsb"], ["cancel", 1,2,3], ["port", 1337]]
-    for i in args:
-        pm = PeerMessage(*i)
-        print(f"\033[44m{i[0]}\033[0m:")
-        print(ut.hexToBinaryLossless(pm.packet))
-        
-    # pm.payloadMsg("request", 1, 320)
+    with open("info_hash.bin", "rb") as f:
+        ihash = f.read()
+
+    pm = PeerManager(b"1337", ihash)
+    pm.connect(socket.gethostbyname(socket.gethostname()), 300)
+
+
+    # _peer = Peer(socket.gethostbyname(socket.gethostname()), 300, 100)
+    # _peer.connectHandshake(b"1337", ihash)
+
+
+    # pm = PeerManager(b"100")
+    # msgs = ["keep-alive","choke","unchoke","interested","not-interested","have","request","cancel","port"]
+    # us = udp_tracker.udpScraper(("",0), b"", dict(), 0)
+    # # print(us.hexToBinaryLossless(pm.handshake(ihash)))
+
+    # print(us.hexToBinaryLossless(PeerMessage("request", 52, 0, 200).packet))

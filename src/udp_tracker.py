@@ -1,14 +1,13 @@
 # Implement class for creating, sending, receiving, decoding packets for use with bittorrent UDP trackers.
 
 import random
-from struct import pack, unpack
+from struct import pack
 import socket
 import os
 import hashlib
 from numpy import uint64, uint32, uint16, int32, iinfo
 
-# Conversion constant from bytes to bits
-BYTES = 8
+BYTES = 8       # Conversion constant from bytes to bits
 
 
 class udpScraper:
@@ -33,11 +32,11 @@ class udpScraper:
 
         self.iHash          = info
         self.socket         = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self.trackerAddress = trackerAddress
+        self.trackerAddress = trackerAddress              # (ip, port) tuple
 
-        self.transactionID  = self.getRandom32()          #uint32(iinfo(uint32).max)
+        self.transactionID  = self.getRandom32()
         self.protocolID     = uint64(0x41727101980)
-        self.connectionID   = uint64(0)                   #uint64(iinfo(uint64).max)
+        self.connectionID   = uint64(0)
         self.peerID         = self.generatePeerId(starttime)
         self.state          = programState
         self.key            = 0
@@ -61,7 +60,7 @@ class udpScraper:
         hxBytes = str(hxBytes.hex())
         res = ""
         for i in hxBytes:
-            convVal = bin(int(i, 16))[2::]
+            convVal = bin(int(i, 16))[2::]  
             # Pad the individual character values with leading zeroes if they get cut off by the binary conversion
             if len(convVal) < 4:
                 convVal = "0"*(4-len(convVal)) + convVal
@@ -168,7 +167,7 @@ class udpScraper:
             packetData = packetData[:4:]
             packetData.append(peers)
         except IndexError:
-            print("\033[43m[*]\033[0m Tracker returned no peers. (num_want=0)")
+            print("\033[43m[*]\033[0m Tracker returned no peers.")
 
         return packetData
 
@@ -208,12 +207,12 @@ class udpScraper:
         return self.decodePacket(response)
 
     def announce(self, event="None", num_want=-1, ret_ip=0, ret_port=0):
+        eventsMap = {"None":0, "Completed":1, "Started":2, "Stopped":3}
         try:
             assert event in eventsMap.keys()
         except AssertionError:
             print("\033[41m[*]\033[0m udpScraper.announce() was given invalid \'event\' argument.")
 
-        eventsMap = {"None":0, "Completed":1, "Started":2, "Stopped":3}
         event = eventsMap[event]
         if not ret_port:
             ret_port = self.state["port"]
@@ -225,5 +224,5 @@ class udpScraper:
         return self.decodePacket(response)
     
     def listen(self):
-        resp, addr = self.socket.recvfrom(4096)
+        resp, _ = self.socket.recvfrom(4096)
         return resp

@@ -1,4 +1,6 @@
+.gitignore
 __pycache__
+src/dummyListener.py
 src/__pycache__
 temp_trash
 src/*.txt
