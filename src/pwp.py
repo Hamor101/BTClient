@@ -10,7 +10,6 @@ import udp_tracker  # remove later
 
 class Peer():
     def __init__(self, ip, port, pId, pSock):
-        self.connected      = pSock
         self.ip             = ip
         self.port           = port
         self.peer_id        = pId
@@ -130,7 +129,6 @@ class PeerManager():
             print(f"[*] Peer {handShakeResp[VERIFYLEN::].decode()} at {ip}:{port} sent incorrect handshake. Connection closed.")
             return None
 
-
     def connect(self, ip, port):
         handshakeResult = self.handshake(ip, port)
         if handshakeResult:
@@ -139,10 +137,7 @@ class PeerManager():
             self.addPeer(ip, port, pId, pSock)
             print(f"[*] Connected to peer {pId} at {ip}:{port}")
 
-    def chokePeer(self, pId):
-        ind = self.getPeer(pId)
-        chokeMessage = PeerMessage("choke")
-        self.peers[ind].am_choking = True
+    def sendMessage(peer:Peer, message:str):
 
 
 
