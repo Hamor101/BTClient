@@ -9,7 +9,7 @@ import udp_tracker  # remove later
 
 
 class Peer():
-    def __init__(self, ip, port, pId, pSock):
+    def __init__(self, ip:str, port:int, pId, pSock:socket.socket):
         self.ip             = ip
         self.port           = port
         self.peer_id        = pId
@@ -19,14 +19,21 @@ class Peer():
         self.is_interested  = False
         self.bitfield       = []
         self.peerSock       = pSock
+        assert isinstance(self.peerSock, socket.socket)
+
+    def sendMessage(self, messageType:str, *payload):
+        messagePacket = PeerMessage(messageType, *payload).packet
+        self.peerSock.send(messagePacket)
+        print(self.peerSock)
+        # print(messagePacket.packet)
     
         
 class PeerMessage():
-    msgNamemsgIdMap = {"keep-alive"     :-1,
+    msgNamemsgIdMap = {"keep_alive"     :-1,
                        "choke"          :0,
                        "unchoke"        :1,
                        "interested"     :2,
-                       "not-interested" :3,
+                       "not_interested" :3,
                        "have"           :4,
                        "bitfield"       :5,
                        "request"        :6,
@@ -53,7 +60,6 @@ class PeerMessage():
                 self.varLenMessage(msgName, *payload)
             else:
                 self.fixedLenMessage(msgName, *payload)
-            return self.packet
         except KeyError:
             print(f"\033[41m[*]\033[0mUnknown message type: {msgName}")
 
@@ -101,6 +107,7 @@ class PeerManager():
         self.peers = []
         self.myID = own_id
         self.infoHash = infoHash
+        self.bitfield =...
 
     def addPeer(self, ip, port, pId, pSock):
         self.peers.append(Peer(ip,port,pId, pSock))
@@ -119,15 +126,21 @@ class PeerManager():
         PSTRLEN = 19
         peerSocket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)   # Unique socket for communicating with this peer
         packet = struct.pack(">b19s" + 8*"x" + "20s20s", PSTRLEN, PSTR, self.infoHash, self.myID)
-        peerSocket.connect((ip, port))
-        peerSocket.send(packet)
-        handShakeResp = peerSocket.recv(4096)
-        if handShakeResp[:VERIFYLEN] == packet[:VERIFYLEN]:
-            return peerSocket, handShakeResp[VERIFYLEN::]
-        else:
-            peerSocket.close()
-            print(f"[*] Peer {handShakeResp[VERIFYLEN::].decode()} at {ip}:{port} sent incorrect handshake. Connection closed.")
+        try:
+            peerSocket.connect((ip, port))
+            peerSocket.send(packet)
+            handShakeResp = peerSocket.recv(4096)
+            if handShakeResp[:VERIFYLEN] == packet[:VERIFYLEN]:
+                return peerSocket, handShakeResp[VERIFYLEN::]
+            else:
+                peerSocket.close()
+                print(f"[*] Peer {handShakeResp[VERIFYLEN::].decode()} at {ip}:{port} sent incorrect handshake. Connection closed.")
+                return None
+        except Exception as e:
+            print(f"[*] Failed to connect to peer at {ip}:{port} ({e})")
             return None
+
+
 
     def connect(self, ip, port):
         handshakeResult = self.handshake(ip, port)
@@ -137,21 +150,10 @@ class PeerManager():
             self.addPeer(ip, port, pId, pSock)
             print(f"[*] Connected to peer {pId} at {ip}:{port}")
 
-    def sendMessage(peer:Peer, message:str):
-
-
-
-    # Rewrite?
-    # def listenForIncoming(self):
-    #     while True:
-    #         readable, _, __ = select.select([self.recvSock], [], [], 1)
-    #         if readable is self.recvSock:
-    #             handler, addr = self.recvSock.accept()
-    #             handler.setblocking(0)
-    #             message = handler.recv(4096)
-    #             yield message
-
-
+    def sendto(self, peerId, messagePacket):
+        peer = self.getPeer(peerId)
+        if peer.peerSock.send(messagePacket):
+            print("[*] Packet sent successfully")
 
 
 if __name__ == "__main__":
@@ -161,6 +163,8 @@ if __name__ == "__main__":
     pm = PeerManager(b"1337", ihash)
     pm.connect(socket.gethostbyname(socket.gethostname()), 300)
 
+    while not input(">"):
+        pm.getPeerI(0).sendMessage("unchoke")
 
     # _peer = Peer(socket.gethostbyname(socket.gethostname()), 300, 100)
     # _peer.connectHandshake(b"1337", ihash)
